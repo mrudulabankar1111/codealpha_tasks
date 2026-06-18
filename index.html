@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MRUDU'S STUDIO — Climate Monitor</title>
+<style>
+  :root {
+    --bg: #0d1410;
+    --panel: #131f19;
+    --grid: #1d2e25;
+    --text: #d8e8de;
+    --muted: #6f8a7c;
+    --temp: #ff8a4c;
+    --humid: #4cc3ff;
+    --heat: #ffd24c;
+    --mono: 'IBM Plex Mono', 'Courier New', monospace;
+    --display: 'Space Grotesk', 'Segoe UI', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    padding: 24px;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 32px;
+    border-bottom: 1px solid var(--grid);
+    padding-bottom: 16px;
+  }
+
+  header h1 {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: clamp(1.4rem, 4vw, 2.2rem);
+    letter-spacing: 0.04em;
+  }
+
+  header h1 span { color: var(--temp); }
+
+  .status {
+    font-size: 0.8rem;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .dot.live {
+    background: #5cffa0;
+    box-shadow: 0 0 8px #5cffa0;
+    animation: pulse 1.6s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 20px;
+    margin-bottom: 28px;
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--grid);
+    border-radius: 4px;
+    padding: 22px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 3px;
+    background: var(--accent);
+  }
+
+  .card.temp { --accent: var(--temp); }
+  .card.humid { --accent: var(--humid); }
+  .card.heat { --accent: var(--heat); }
+
+  .card .label {
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  .card .value {
+    font-family: var(--display);
+    font-size: clamp(2.4rem, 6vw, 3.6rem);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--accent);
+  }
+
+  .card .unit {
+    font-size: 1.2rem;
+    color: var(--muted);
+    margin-left: 4px;
+  }
+
+  .card .sub {
+    margin-top: 10px;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--grid);
+    border-radius: 4px;
+    padding: 22px;
+    margin-bottom: 24px;
+  }
+
+  .panel h2 {
+    font-family: var(--display);
+    font-size: 0.95rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  canvas { width: 100%; height: 220px; display: block; }
+
+  .config {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    font-size: 0.85rem;
+  }
+
+  .config input {
+    background: var(--bg);
+    border: 1px solid var(--grid);
+    color: var(--text);
+    font-family: var(--mono);
+    padding: 8px 10px;
+    border-radius: 3px;
+    flex: 1;
+    min-width: 200px;
+  }
+
+  .config button {
+    background: var(--temp);
+    color: var(--bg);
+    border: none;
+    font-family: var(--mono);
+    font-weight: 700;
+    padding: 8px 16px;
+    border-radius: 3px;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+  }
+
+  .config button:hover { opacity: 0.85; }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid var(--grid);
+  }
+
+  footer span { color: var(--temp); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>MRUDU'S <span>STUDIO</span> — Climate Monitor</h1>
+  <div class="status">
+    <div class="dot" id="statusDot"></div>
+    <span id="statusText">Disconnected</span>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card temp">
+    <div class="label">Temperature</div>
+    <div class="value"><span id="tempVal">--</span><span class="unit">°C</span></div>
+    <div class="sub" id="tempTime">Waiting for data…</div>
+  </div>
+  <div class="card humid">
+    <div class="label">Humidity</div>
+    <div class="value"><span id="humidVal">--</span><span class="unit">%</span></div>
+    <div class="sub" id="humidTime">Waiting for data…</div>
+  </div>
+  <div class="card heat">
+    <div class="label">Heat Index</div>
+    <div class="value"><span id="heatVal">--</span><span class="unit">°F</span></div>
+    <div class="sub" id="heatTime">Waiting for data…</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Live Trend</h2>
+  <canvas id="chart"></canvas>
+</div>
+
+<div class="panel">
+  <h2>Connection</h2>
+  <div class="config">
+    <label for="wsUrl">WebSocket URL:</label>
+    <input type="text" id="wsUrl" value="ws://localhost:8765">
+    <button id="connectBtn">Connect</button>
+  </div>
+  <p style="margin-top:10px; font-size:0.75rem; color:var(--muted);" id="configMsg">
+    Make sure <code>server.py</code> is running on your computer first (python server.py),
+    then click Connect.
+  </p>
+</div>
+
+<footer>
+  Arduino UNO &middot; DHT11 &middot; SSD1306 OLED &middot; <span>MRUDU'S STUDIO</span>
+</footer>
+
+<script>
+const tempVal = document.getElementById('tempVal');
+const humidVal = document.getElementById('humidVal');
+const heatVal = document.getElementById('heatVal');
+const tempTime = document.getElementById('tempTime');
+const humidTime = document.getElementById('humidTime');
+const heatTime = document.getElementById('heatTime');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const connectBtn = document.getElementById('connectBtn');
+const wsUrlInput = document.getElementById('wsUrl');
+const configMsg = document.getElementById('configMsg');
+
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+const MAX_POINTS = 60;
+const history = { temp: [], humid: [], heat: [] };
+
+let ws = null;
+
+function resizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = rect.height * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  drawChart();
+}
+
+function timeNow() {
+  return new Date().toLocaleTimeString();
+}
+
+function pushPoint(series, value) {
+  series.push(value);
+  if (series.length > MAX_POINTS) series.shift();
+}
+
+function drawChart() {
+  const w = canvas.getBoundingClientRect().width;
+  const h = canvas.getBoundingClientRect().height;
+  ctx.clearRect(0, 0, w, h);
+
+  const series = [
+    { data: history.temp, color: '#ff8a4c', min: 0, max: 50 },
+    { data: history.humid, color: '#4cc3ff', min: 0, max: 100 },
+    { data: history.heat, color: '#ffd24c', min: 0, max: 60 }
+  ];
+
+  ctx.strokeStyle = '#1d2e25';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = (h / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  series.forEach(s => {
+    if (s.data.length < 2) return;
+    ctx.beginPath();
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    s.data.forEach((val, i) => {
+      const x = (i / (MAX_POINTS - 1)) * w;
+      const norm = (val - s.min) / (s.max - s.min);
+      const y = h - norm * h;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+
+  if (history.temp.length === 0) {
+    ctx.fillStyle = '#6f8a7c';
+    ctx.font = '12px monospace';
+    ctx.fillText('No data yet — waiting for connection', 12, h / 2);
+  }
+}
+
+function setStatus(connected) {
+  if (connected) {
+    statusDot.classList.add('live');
+    statusText.textContent = 'Live';
+    connectBtn.textContent = 'Disconnect';
+  } else {
+    statusDot.classList.remove('live');
+    statusText.textContent = 'Disconnected';
+    connectBtn.textContent = 'Connect';
+  }
+}
+
+function connect() {
+  const url = wsUrlInput.value.trim();
+  if (!url) return;
+
+  try {
+    ws = new WebSocket(url);
+  } catch (e) {
+    configMsg.textContent = 'Invalid URL';
+    return;
+  }
+
+  ws.onopen = () => {
+    setStatus(true);
+    configMsg.textContent = 'Connected to ' + url;
+  };
+
+  ws.onmessage = (event) => {
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch (e) {
+      return;
+    }
+
+    const h = parseFloat(data.humidity);
+    const t = parseFloat(data.temperature);
+    const hi = parseFloat(data.heatindex);
+    const ts = timeNow();
+
+    if (!isNaN(t)) {
+      tempVal.textContent = t.toFixed(2);
+      tempTime.textContent = 'Updated ' + ts;
+      pushPoint(history.temp, t);
+    }
+    if (!isNaN(h)) {
+      humidVal.textContent = h.toFixed(2);
+      humidTime.textContent = 'Updated ' + ts;
+      pushPoint(history.humid, h);
+    }
+    if (!isNaN(hi)) {
+      heatVal.textContent = hi.toFixed(2);
+      heatTime.textContent = 'Updated ' + ts;
+      pushPoint(history.heat, hi);
+    }
+
+    drawChart();
+  };
+
+  ws.onclose = () => {
+    setStatus(false);
+    configMsg.textContent = 'Connection closed';
+    ws = null;
+  };
+
+  ws.onerror = () => {
+    configMsg.textContent = 'Connection error — is the bridge server running?';
+  };
+}
+
+connectBtn.addEventListener('click', () => {
+  if (ws) {
+    ws.close();
+  } else {
+    connect();
+  }
+});
+
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+</script>
+
+</body>
+</html>
